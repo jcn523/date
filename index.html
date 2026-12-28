@@ -62,9 +62,17 @@ button:active{transform:scale(.95)}
 .seal{width:64px;height:64px;margin:28px auto 0;border-radius:50%;display:grid;place-items:center;background:#8e2430;color:#f3eee3;font-size:1.5rem;box-shadow:inset 0 0 0 4px #a8404b,0 4px 10px #0005;animation:stamp .5s 1s both!important}
 @keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(-25deg)}to{transform:rotate(-8deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#share{margin-top:24px;text-align:center}
+#share .btn{display:block;width:100%;margin:12px 0;text-align:center}
+.btn{border:1px solid #d8b97866;border-radius:99px;padding:13px 30px;letter-spacing:.15em;font-size:.95rem;color:var(--ink);text-decoration:none}
+.btn.go{color:#000}
+#tip{color:var(--dim);font-size:.85rem;min-height:1.6em}
+#mute{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;width:40px;height:40px;margin:0;padding:0;letter-spacing:0;background:#0008;color:var(--gold);z-index:3}
+#mute.off{opacity:.45;text-decoration:line-through}
 </style>
 </head>
 <body>
+<button id="mute" aria-label="背景音樂" aria-pressed="false" hidden>♪</button>
 <main>
 <div class="pet" id="pet" aria-hidden="true">👉👈</div>
 <div id="bar" aria-hidden="true"><i></i></div>
@@ -96,19 +104,28 @@ button:active{transform:scale(.95)}
   <h1>約定成立</h1>
   <dl><dt>日期</dt><dd id="rd"></dd><dt>行程</dt><dd id="rp"></dd><dt id="mt">備註</dt><dd id="rm"></dd></dl>
   <div class="seal" aria-hidden="true">約</div>
-  <p class="end">截圖傳給我，不准反悔</p>
+  <p class="end">傳給我，不准反悔</p>
 </section>
+<div id="share" hidden>
+  <a class="btn go" id="line" target="_blank" rel="noopener">傳到我的 LINE</a>
+  <a class="btn" id="ig" target="_blank" rel="noopener">傳到我的 IG</a>
+  <p id="tip" role="status"></p>
+</div>
 <section id="x" hidden>
   <h1>沒問題</h1>
   <p>謝謝你誠實告訴我。</p>
 </section>
 </main>
 <script>
+// 按鈕會開到這兩個帳號
+const MY_IG='xico._23';
+const MY_LINE='jcn0523';
 const $=i=>document.getElementById(i);
 let n=0,isRange=false,timer;
 function show(id){
   ['a','b','c','n','r','x'].forEach(s=>$(s).hidden=s!==id);
   clearInterval(timer);
+  $('share').hidden=id!=='r';
   document.querySelector('#bar i').style.width=({a:0,b:25,c:50,n:75,r:100,x:0})[id]+'%';
   const p=$('pet');p.classList.remove('pop');void p.offsetWidth;p.classList.add('pop');
   document.querySelectorAll('.nag').forEach(e=>e.remove());
@@ -142,7 +159,71 @@ $('no').onclick=()=>{
     n++;
   }else show('x');
 };
-$('yes').onclick=()=>{$('pet').textContent='🥵';show('b')};
+// 背景音樂：瀏覽器即時合成的三首原創小曲，每次打開隨機挑一首
+const SONGS=[
+  // 浪漫慢板
+  {bar:4,wave:'sine',step:.6,arp:[0,1,2,3,2,1],
+   chords:[[48,64,67,71,74],[45,64,67,69,72],[50,65,69,72,76],[43,65,69,71,76]]},
+  // 輕快可愛
+  {bar:2.4,wave:'triangle',step:.3,arp:[0,2,1,3,2,3,1,2],
+   chords:[[48,72,76,79,84],[43,71,74,79,83],[45,72,76,81,84],[41,72,77,81,84]]},
+  // 慵懶爵士
+  {bar:3.6,wave:'sine',step:.9,arp:[3,1,2,0],
+   chords:[[50,65,69,72,76],[43,65,69,71,76],[48,64,67,71,74],[45,61,67,70,73]]}
+];
+let last=-1;
+try{last=Number(localStorage.getItem('song')??-1)}catch(e){}
+// 不跟上一次重複
+let pick=Math.random()*SONGS.length|0;
+if(pick===last)pick=(pick+1+(Math.random()*(SONGS.length-1)|0))%SONGS.length;
+try{localStorage.setItem('song',pick)}catch(e){}
+const SONG=SONGS[pick],BAR=SONG.bar;
+const hz=m=>440*2**((m-69)/12);
+function rig(c){
+  const out=c.createGain(),echo=c.createDelay(1),fb=c.createGain(),lp=c.createBiquadFilter();
+  out.gain.value=.8;echo.delayTime.value=.5;fb.gain.value=.35;lp.frequency.value=1800;
+  out.connect(c.destination);
+  echo.connect(lp).connect(fb).connect(echo);lp.connect(out);
+  return {c,out,echo};
+}
+function note(r,m,at,len,vol,attack,wet){
+  const o=r.c.createOscillator(),g=r.c.createGain();
+  o.type=SONG.wave;
+  o.frequency.value=hz(m);
+  g.gain.setValueAtTime(0,at);
+  g.gain.linearRampToValueAtTime(vol,at+attack);
+  g.gain.exponentialRampToValueAtTime(.001,at+len);
+  o.connect(g).connect(r.out);
+  if(wet)g.connect(r.echo);
+  o.start(at);o.stop(at+len);
+}
+function bar(r,i,at){
+  const [root,...top]=SONG.chords[i%SONG.chords.length];
+  note(r,root,at,BAR+.5,.14,.08);
+  top.forEach(m=>note(r,m-12,at,BAR+1,.028,1.2));
+  SONG.arp.forEach((k,j)=>note(r,top[k]+(i%8>3&&SONG.wave==='sine'?12:0),at+j*SONG.step+.05,SONG.step*3,.065,.01,true));
+}
+let audio=null,muted=false;
+function startMusic(){
+  const C=window.AudioContext||window.webkitAudioContext;
+  if(audio||!C)return;
+  audio=new C();audio.resume();
+  const r=rig(audio);
+  let i=0,next=audio.currentTime+.1;
+  const fill=()=>{while(next<audio.currentTime+2){bar(r,i++,next);next+=BAR}};
+  fill();setInterval(fill,500);
+  $('mute').hidden=false;
+}
+$('mute').onclick=()=>{
+  muted=!muted;
+  muted?audio.suspend():audio.resume();
+  $('mute').classList.toggle('off',muted);
+  $('mute').setAttribute('aria-pressed',muted);
+};
+document.addEventListener('visibilitychange',()=>{
+  if(audio&&!muted)document.hidden?audio.suspend():audio.resume();
+});
+$('yes').onclick=()=>{startMusic();$('pet').textContent='🥵';show('b')};
 function mode(r){
   isRange=r;
   $('one').setAttribute('aria-pressed',!r);
@@ -186,6 +267,27 @@ $('send').onclick=()=>{
   $('rm').textContent=m;
   $('mt').hidden=$('rm').hidden=!m;
   show('r');
+  prepare();
+};
+let msg='';
+function copy(){
+  if(navigator.clipboard)return navigator.clipboard.writeText(msg);
+  return Promise.reject();
+}
+function prepare(){
+  const memo=$('rm').textContent;
+  msg='約定成立 💌\n\n📅 日期\n'+$('rd').textContent+'\n\n✨ 行程\n'+$('rp').textContent+(memo?'\n\n📝 備註\n'+memo:'');
+  $('line').href='https://line.me/ti/p/~'+encodeURIComponent(MY_LINE);
+  $('ig').href=MY_IG?'https://ig.me/m/'+encodeURIComponent(MY_IG):'https://www.instagram.com/direct/inbox/';
+  $('tip').textContent='';
+}
+$('line').onclick=()=>{
+  copy().then(()=>$('tip').textContent='已複製！點「聊天」，長按貼上再送出')
+    .catch(()=>$('tip').textContent='複製失敗，截圖傳給我');
+};
+$('ig').onclick=()=>{
+  copy().then(()=>$('tip').textContent='已複製！在 IG 聊天室長按貼上再送出')
+    .catch(()=>$('tip').textContent='複製失敗，截圖傳給我');
 };
 </script>
 </body>
