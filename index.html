@@ -117,9 +117,8 @@ button:active{transform:scale(.95)}
 </section>
 </main>
 <script>
-// 按鈕會開到這兩個帳號
+// IG 按鈕會開到這個帳號
 const MY_IG='xico._23';
-const MY_LINE='jcn0523';
 const $=i=>document.getElementById(i);
 let n=0,isRange=false,timer;
 function show(id){
@@ -207,13 +206,19 @@ let audio=null,muted=false;
 function startMusic(){
   const C=window.AudioContext||window.webkitAudioContext;
   if(audio||!C)return;
+  // iPhone 靜音模式下也能出聲
+  try{navigator.audioSession.type='playback'}catch(e){}
   audio=new C();audio.resume();
+  // 在點擊當下先放一小段無聲，解鎖手機的音訊
+  const z=audio.createBufferSource();z.buffer=audio.createBuffer(1,1,22050);z.connect(audio.destination);z.start(0);
   const r=rig(audio);
   let i=0,next=audio.currentTime+.1;
   const fill=()=>{while(next<audio.currentTime+2){bar(r,i++,next);next+=BAR}};
   fill();setInterval(fill,500);
   $('mute').hidden=false;
 }
+// 被系統暫停時，下一次點擊再叫醒
+document.addEventListener('click',()=>{if(audio&&!muted&&audio.state!=='running')audio.resume()});
 $('mute').onclick=()=>{
   muted=!muted;
   muted?audio.suspend():audio.resume();
@@ -277,14 +282,11 @@ function copy(){
 function prepare(){
   const memo=$('rm').textContent;
   msg='約定成立 💌\n\n📅 日期\n'+$('rd').textContent+'\n\n✨ 行程\n'+$('rp').textContent+(memo?'\n\n📝 備註\n'+memo:'');
-  $('line').href='https://line.me/ti/p/~'+encodeURIComponent(MY_LINE);
+  $('line').href='https://line.me/R/share?text='+encodeURIComponent(msg);
   $('ig').href=MY_IG?'https://ig.me/m/'+encodeURIComponent(MY_IG):'https://www.instagram.com/direct/inbox/';
   $('tip').textContent='';
 }
-$('line').onclick=()=>{
-  copy().then(()=>$('tip').textContent='已複製！點「聊天」，長按貼上再送出')
-    .catch(()=>$('tip').textContent='複製失敗，截圖傳給我');
-};
+$('line').onclick=()=>{$('tip').textContent='在 LINE 選我的聊天室，按傳送就好'};
 $('ig').onclick=()=>{
   copy().then(()=>$('tip').textContent='已複製！在 IG 聊天室長按貼上再送出')
     .catch(()=>$('tip').textContent='複製失敗，截圖傳給我');
